@@ -1,13 +1,14 @@
 {
   "name": "workspace",
   "version": "0.0.0",
+  "packageManager": "npm@10.8.2",
   "license": "MIT",
   "scripts": {
-    "build": "pnpm run typecheck && pnpm -r --if-present run build",
-    "render:build": "NODE_ENV=production BASE_PATH=/ pnpm --filter @workspace/food-order run build && pnpm --filter @workspace/api-server run build",
+    "build": "COREPACK_ENABLE_PROJECT_SPEC=0 pnpm run typecheck && COREPACK_ENABLE_PROJECT_SPEC=0 pnpm -r --if-present run build",
+    "render:build": "NODE_ENV=production BASE_PATH=/ COREPACK_ENABLE_PROJECT_SPEC=0 pnpm --filter @workspace/food-order run build && COREPACK_ENABLE_PROJECT_SPEC=0 pnpm --filter @workspace/api-server run build",
     "netlify:build": "node scripts/build-netlify.mjs",
     "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
+    "typecheck": "COREPACK_ENABLE_PROJECT_SPEC=0 pnpm run typecheck:libs && COREPACK_ENABLE_PROJECT_SPEC=0 pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
   },
   "private": true,
   "dependencies": {
