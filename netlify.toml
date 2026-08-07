@@ -1,0 +1,24 @@
+[build]
+  command = "node scripts/build-netlify.mjs"
+  publish = "artifacts/food-order/dist/public"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "20"
+  PNPM_VERSION = "10"
+  NODE_ENV = "production"
+
+[functions]
+  node_bundler = "none"
+
+# Redirect all /api/* requests to the serverless function
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+
+# SPA fallback — all other routes serve index.html
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
