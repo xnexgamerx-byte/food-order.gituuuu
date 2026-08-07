@@ -1,0 +1,612 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Food ordering platform API for Salah al-Din, Iraq
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: restaurants
+    description: Restaurant operations
+  - name: categories
+    description: Food category operations
+  - name: menu-items
+    description: Menu item operations
+  - name: orders
+    description: Order operations
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /restaurants:
+    get:
+      operationId: listRestaurants
+      tags: [restaurants]
+      summary: List all restaurants
+      parameters:
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: hasDiscount
+          in: query
+          schema:
+            type: boolean
+        - name: isFreeDelivery
+          in: query
+          schema:
+            type: boolean
+        - name: isFastDelivery
+          in: query
+          schema:
+            type: boolean
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [rating, deliveryTime]
+      responses:
+        "200":
+          description: List of restaurants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Restaurant"
+
+  /restaurants/{id}:
+    get:
+      operationId: getRestaurant
+      tags: [restaurants]
+      summary: Get a restaurant by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Restaurant details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Restaurant"
+
+  /restaurants/{id}/menu:
+    get:
+      operationId: getRestaurantMenu
+      tags: [restaurants]
+      summary: Get menu items for a restaurant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: category
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Menu items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MenuItem"
+
+  /categories:
+    get:
+      operationId: listCategories
+      tags: [categories]
+      summary: List all food categories
+      responses:
+        "200":
+          description: List of categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+
+  /orders:
+    post:
+      operationId: createOrder
+      tags: [orders]
+      summary: Create a new order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderBody"
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+
+  /orders/by-phone/{phone}:
+    get:
+      operationId: getOrdersByPhone
+      tags: [orders]
+      summary: List all orders for a customer phone number
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Customer orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+
+  /featured:
+    get:
+      operationId: getFeatured
+      tags: [restaurants]
+      summary: Get featured restaurants and popular items
+      responses:
+        "200":
+          description: Featured content
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeaturedContent"
+
+  /reviews:
+    post:
+      operationId: createReview
+      tags: [orders]
+      summary: Submit a review for a delivered order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReviewBody"
+      responses:
+        "201":
+          description: Review created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+
+  /reviews/by-order/{orderId}:
+    get:
+      operationId: getReviewByOrder
+      tags: [orders]
+      summary: Get review for a specific order (returns null if not reviewed)
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Review or null
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Review"
+                  - type: "null"
+
+  /admin/reviews:
+    get:
+      operationId: listAdminReviews
+      tags: [orders]
+      summary: List all reviews (admin)
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All reviews with restaurant and order info
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminReview"
+
+  /admin/reviews/{id}:
+    delete:
+      operationId: deleteAdminReview
+      tags: [orders]
+      summary: Delete a review (admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                required: [success]
+
+  /restaurants/{id}/reviews:
+    get:
+      operationId: getRestaurantReviews
+      tags: [restaurants]
+      summary: List reviews for a restaurant
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Reviews list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Review"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    Restaurant:
+      type: object
+      properties:
+        id:
+          type: integer
+        lat:
+          type: number
+          nullable: true
+        lng:
+          type: number
+          nullable: true
+        pricePerKm:
+          type: number
+        name:
+          type: string
+        nameAr:
+          type: string
+        description:
+          type: string
+        descriptionAr:
+          type: string
+        category:
+          type: string
+        categoryAr:
+          type: string
+        rating:
+          type: number
+        deliveryTime:
+          type: string
+        minOrder:
+          type: number
+        maxDeliveryFee:
+          type: number
+          nullable: true
+        imageUrl:
+          type: string
+        isOpen:
+          type: boolean
+        isFreeDelivery:
+          type: boolean
+        deliveryFee:
+          type: number
+        discountPercent:
+          type: integer
+        deliveryMinutes:
+          type: integer
+        phone:
+          type: string
+        whatsapp:
+          type: string
+        address:
+          type: string
+      required:
+        - id
+        - name
+        - nameAr
+        - category
+        - categoryAr
+        - rating
+        - deliveryTime
+        - minOrder
+        - imageUrl
+        - isOpen
+        - pricePerKm
+        - deliveryFee
+
+    MenuItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        restaurantId:
+          type: integer
+        name:
+          type: string
+        nameAr:
+          type: string
+        description:
+          type: string
+        descriptionAr:
+          type: string
+        price:
+          type: number
+        imageUrl:
+          type: string
+        category:
+          type: string
+        categoryAr:
+          type: string
+        isAvailable:
+          type: boolean
+      required:
+        - id
+        - restaurantId
+        - name
+        - nameAr
+        - price
+        - imageUrl
+        - category
+        - categoryAr
+        - isAvailable
+
+    Category:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        nameAr:
+          type: string
+        icon:
+          type: string
+        imageUrl:
+          type: string
+      required:
+        - id
+        - name
+        - nameAr
+        - icon
+
+    CreateOrderBody:
+      type: object
+      properties:
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        restaurantId:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemInput"
+        address:
+          type: string
+        neighborhood:
+          type: string
+        notes:
+          type: string
+        total:
+          type: number
+      required:
+        - customerName
+        - customerPhone
+        - restaurantId
+        - items
+        - address
+        - total
+
+    OrderItemInput:
+      type: object
+      properties:
+        menuItemId:
+          type: integer
+        quantity:
+          type: integer
+        price:
+          type: number
+        name:
+          type: string
+        nameAr:
+          type: string
+      required:
+        - menuItemId
+        - quantity
+        - price
+        - name
+        - nameAr
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderNumber:
+          type: string
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        restaurantId:
+          type: integer
+        restaurantName:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemInput"
+        address:
+          type: string
+        neighborhood:
+          type: string
+        notes:
+          type: string
+        total:
+          type: number
+        status:
+          type: string
+        whatsappUrl:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - orderNumber
+        - customerName
+        - customerPhone
+        - restaurantId
+        - restaurantName
+        - items
+        - address
+        - total
+        - status
+        - whatsappUrl
+        - createdAt
+
+    Review:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        restaurantId:
+          type: integer
+        customerPhone:
+          type: string
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        message:
+          type: string
+        createdAt:
+          type: string
+      required:
+        - id
+        - orderId
+        - restaurantId
+        - customerPhone
+        - rating
+        - message
+        - createdAt
+
+    AdminReview:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        restaurantId:
+          type: integer
+        customerPhone:
+          type: string
+        rating:
+          type: integer
+        message:
+          type: string
+        createdAt:
+          type: string
+        restaurantName:
+          type: string
+          nullable: true
+        orderNumber:
+          type: string
+          nullable: true
+        customerName:
+          type: string
+          nullable: true
+      required:
+        - id
+        - orderId
+        - restaurantId
+        - customerPhone
+        - rating
+        - message
+        - createdAt
+
+    CreateReviewBody:
+      type: object
+      properties:
+        orderId:
+          type: integer
+        customerPhone:
+          type: string
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        message:
+          type: string
+      required:
+        - orderId
+        - customerPhone
+        - rating
+
+    FeaturedContent:
+      type: object
+      properties:
+        featuredRestaurants:
+          type: array
+          items:
+            $ref: "#/components/schemas/Restaurant"
+        popularItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuItem"
+      required:
+        - featuredRestaurants
+        - popularItems
