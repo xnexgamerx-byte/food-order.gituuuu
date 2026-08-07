@@ -7,7 +7,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { rm, mkdir } from "node:fs/promises";
 
 globalThis.require = createRequire(import.meta.url);
@@ -16,16 +16,20 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
 const workspaceEnv = {
   ...process.env,
-  COREPACK_ENABLE_PROJECT_SPEC: "0",
+  COREPACK_ENABLE_PROJECT_SPEC: "1",
 };
+
+function runPnpm(args, env = workspaceEnv) {
+  execFileSync("corepack", ["pnpm", ...args], {
+    cwd: root,
+    stdio: "inherit",
+    env,
+  });
+}
 
 // ── 1. Restore the pnpm workspace ─────────────────────────────────────────────
 console.log("📦 Installing workspace dependencies...");
-execSync("pnpm install --frozen-lockfile", {
-  cwd: root,
-  stdio: "inherit",
-  env: workspaceEnv,
-});
+runPnpm(["install", "--frozen-lockfile", "--prod=false"]);
 
 const [{ build: esbuild }, { default: pinoPlugin }] = await Promise.all([
   import("esbuild"),
@@ -34,10 +38,10 @@ const [{ build: esbuild }, { default: pinoPlugin }] = await Promise.all([
 
 // ── 2. Build the React frontend ───────────────────────────────────────────────
 console.log("⚛️  Building frontend...");
-execSync("pnpm --filter @workspace/food-order run build", {
-  cwd: root,
-  stdio: "inherit",
-  env: { ...workspaceEnv, NODE_ENV: "production", BASE_PATH: "/" },
+runPnpm(["--filter", "@workspace/food-order", "run", "build"], {
+  ...workspaceEnv,
+  NODE_ENV: "production",
+  BASE_PATH: "/",
 });
 
 // ── 3. Bundle the Netlify API function (CJS for Lambda compatibility) ─────────

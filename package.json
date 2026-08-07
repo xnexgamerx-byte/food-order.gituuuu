@@ -1,7 +1,7 @@
 {
   "name": "workspace",
   "version": "0.0.0",
-  "packageManager": "npm@10.8.2",
+  "packageManager": "pnpm@10.30.3",
   "license": "MIT",
   "scripts": {
     "build": "COREPACK_ENABLE_PROJECT_SPEC=0 pnpm run typecheck && COREPACK_ENABLE_PROJECT_SPEC=0 pnpm -r --if-present run build",
@@ -18,7 +18,7 @@
     "thread-stream": "3.1.0"
   },
   "devDependencies": {
-    "esbuild": "^0.27.3",
+    "esbuild": "0.25.8",
     "esbuild-plugin-pino": "^2.3.3",
     "prettier": "^3.8.1",
     "typescript": "~5.9.2"
