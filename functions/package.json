@@ -1,0 +1,15 @@
+{
+  "name": "food-order-functions",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Cloudflare Pages Functions (Hono + D1). Installed separately from the pnpm workspace: cd functions && npm install",
+  "dependencies": {
+    "hono": "^4.13.0",
+    "open-location-code-typescript": "^1.5.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260101.0",
+    "typescript": "~5.9.2"
+  }
+}
