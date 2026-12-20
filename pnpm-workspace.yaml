@@ -35,10 +35,13 @@ minimumReleaseAgeExclude:
   - stripe-replit-sync
 
 packages:
-  - artifacts/*
-  - lib/*
-  - lib/integrations/*
-  - scripts
+  # Character-class globs are equivalent for pnpm, but avoid Netlify CLI 26's
+  # incorrect requirement to select one package when this root config deploys
+  # several workspace packages as a single site.
+  - '[a]rtifacts/*'
+  - '[l]ib/*'
+  - '[l]ib/integrations/*'
+  - '[s]cripts'
 
 catalog:
   '@replit/vite-plugin-cartographer': ^0.5.1
@@ -157,4 +160,4 @@ overrides:
   "@expo/ngrok-bin>@expo/ngrok-bin-win32-x64": "-"
   # drizzle-kit uses esbuild internally on an older version that's vulnerable, this overrides it
   "@esbuild-kit/esm-loader": "npm:tsx@^4.21.0"
-  esbuild: "0.27.3"
+  esbuild: "0.25.8"
