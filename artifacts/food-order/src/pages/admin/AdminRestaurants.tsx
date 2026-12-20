@@ -74,6 +74,144 @@ function Field({ label, value, onChange, type = "text", placeholder }: {
   );
 }
 
+interface Category { id: number; nameAr: string; icon: string }
+
+const splitCats = (s: string) => s.split(/[،,]/).map((x) => x.trim()).filter(Boolean);
+const joinCats = (list: string[]) => list.join("، ");
+
+/** Pick several categories for a restaurant, or add a new category to the list. */
+function CategoryPicker({ value, onChange, token }: {
+  value: string; onChange: (v: string) => void; token: string | null;
+}) {
+  const [cats, setCats] = useState<Category[]>([]);
+  const [newName, setNewName] = useState("");
+  const [newIcon, setNewIcon] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const selected = splitCats(value);
+
+  useEffect(() => {
+    fetch("/api/categories").then((r) => r.json()).then(setCats).catch(() => setCats([]));
+  }, []);
+
+  const toggle = (name: string) => {
+    onChange(joinCats(selected.includes(name) ? selected.filter((x) => x !== name) : [...selected, name]));
+  };
+
+  const addCategory = async () => {
+    const name = newName.trim();
+    if (!token || !name) return;
+    setAdding(true);
+    setError(null);
+    try {
+      const created: Category = await adminFetch(token, "/api/admin/categories", {
+        method: "POST", body: JSON.stringify({ nameAr: name, icon: newIcon.trim() || "🍽️" }),
+      });
+      setCats((p) => [...p, created]);
+      onChange(joinCats([...selected, created.nameAr]));
+      setNewName("");
+      setNewIcon("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر إضافة التصنيف");
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  // categories already on the restaurant but no longer in the list stay selectable
+  const names = [...cats.map((c) => c.nameAr), ...selected.filter((s) => !cats.some((c) => c.nameAr === s))];
+
+  return (
+    <div>
+      <label className="text-xs text-muted-foreground mb-1 block">التصنيفات (اختر واحد أو أكثر)</label>
+      <div className="flex flex-wrap gap-1.5">
+        {names.map((name) => {
+          const on = selected.includes(name);
+          const icon = cats.find((c) => c.nameAr === name)?.icon;
+          return (
+            <button
+              type="button"
+              key={name}
+              onClick={() => toggle(name)}
+              data-testid={`cat-chip-${name}`}
+              className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-all ${on ? "bg-primary text-white border-primary" : "bg-white text-foreground border-border hover:border-primary/50"}`}
+            >
+              {icon ? `${icon} ` : ""}{name}{on ? " ✓" : ""}
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex gap-1.5 mt-2">
+        <input
+          value={newIcon}
+          onChange={(e) => setNewIcon(e.target.value)}
+          placeholder="🍽️"
+          className="w-12 h-8 px-2 rounded-lg border border-border text-sm text-center"
+        />
+        <input
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder="تصنيف جديد (مثال: مأكولات بحرية)"
+          className="flex-1 h-8 px-2 rounded-lg border border-border text-sm text-right"
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCategory(); } }}
+        />
+        <button
+          type="button"
+          onClick={addCategory}
+          disabled={adding || !newName.trim()}
+          className="h-8 px-3 bg-primary/10 text-primary rounded-lg text-xs font-bold disabled:opacity-40 flex items-center gap-1"
+        >
+          <Plus className="h-3 w-3" /> إضافة
+        </button>
+      </div>
+      {error && <p className="text-[11px] text-red-600 mt-1">{error}</p>}
+    </div>
+  );
+}
+
+/** Restaurant card row: shows the categories, edit opens the picker. */
+function CategoriesEditRow({ value, token, onSave }: {
+  value: string; token: string | null; onSave: (v: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+
+  return (
+    <div className="py-2 border-b border-border">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-muted-foreground">التصنيفات</span>
+        {!open && (
+          <button
+            onClick={() => { setDraft(value); setOpen(true); }}
+            className="flex items-center gap-1.5 text-sm font-semibold hover:text-primary transition-colors group text-left"
+          >
+            {value || <span className="text-muted-foreground text-xs">—</span>}
+            <Edit2 className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+          </button>
+        )}
+      </div>
+      {open && (
+        <div className="mt-2 space-y-2">
+          <CategoryPicker value={draft} onChange={setDraft} token={token} />
+          <div className="flex gap-2">
+            <button
+              onClick={async () => { setSaving(true); try { await onSave(draft); setOpen(false); } finally { setSaving(false); } }}
+              disabled={saving || splitCats(draft).length === 0}
+              className="flex-1 h-8 bg-emerald-500 text-white rounded-lg text-xs font-bold disabled:opacity-40"
+            >
+              {saving ? "جاري الحفظ..." : "حفظ التصنيفات"}
+            </button>
+            <button onClick={() => setOpen(false)} className="flex-1 h-8 bg-muted rounded-lg text-xs font-semibold">
+              إلغاء
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 async function resolveUrl(url: string): Promise<{ lat: number; lng: number } | null> {
   const direct = parseGoogleMapsUrl(url);
   if (direct) return direct;
@@ -441,7 +579,7 @@ export default function AdminRestaurants() {
           <div className="bg-white rounded-2xl border border-border shadow-xs p-4 space-y-3">
             <h2 className="font-bold text-sm">مطعم جديد</h2>
             <Field label="اسم المطعم *" value={newRest.nameAr} onChange={(v) => setNewRest((p) => ({ ...p, nameAr: v }))} />
-            <Field label="التصنيف (مثال: برغر، بيتزا)" value={newRest.categoryAr} onChange={(v) => setNewRest((p) => ({ ...p, categoryAr: v }))} />
+            <CategoryPicker value={newRest.categoryAr} onChange={(v) => setNewRest((p) => ({ ...p, categoryAr: v }))} token={token} />
             <Field label="وقت التوصيل (مثال: 20-35 د)" value={newRest.deliveryTime} onChange={(v) => setNewRest((p) => ({ ...p, deliveryTime: v }))} />
             <div className="grid grid-cols-2 gap-3">
               <Field label="وقت التوصيل (دقيقة)" value={newRest.deliveryMinutes} onChange={(v) => setNewRest((p) => ({ ...p, deliveryMinutes: v }))} type="number" />
@@ -511,7 +649,7 @@ export default function AdminRestaurants() {
 
               <div className="px-4 py-2">
                 {renderEditableCell(r, "nameAr", "اسم المطعم")}
-                {renderEditableCell(r, "categoryAr", "التصنيف")}
+                <CategoriesEditRow value={r.categoryAr} token={token} onSave={(v) => save(r.id, "categoryAr", v)} />
                 {renderEditableCell(r, "discountPercent", "الخصم %", "number")}
                 {renderEditableCell(r, "minOrder", "حد أدنى للطلب (د.ع)", "number")}
                 {renderEditableCell(r, "maxDeliveryFee", "حد التوصيل الأقصى (د.ع)", "number")}

@@ -80,6 +80,9 @@ export default function CartPage() {
   }, [form.neighborhood, restaurant?.id, restaurant?.lat, restaurant?.lng, restaurant?.pricePerKm, restaurant?.deliveryFee]);
 
   const total = subtotal + SERVICE_FEE + deliveryFee;
+  const minOrder = restaurant?.minOrder ?? 0;
+  const belowMin = subtotal < minOrder;
+  const remainingForMin = Math.max(0, minOrder - subtotal);
 
   const validate = () => {
     const e: Record<string, string> = {};
@@ -92,6 +95,14 @@ export default function CartPage() {
   };
 
   const handleOrder = () => {
+    if (belowMin) {
+      toast({
+        title: "لم يصل الطلب للحد الأدنى",
+        description: `الحد الأدنى للطلب ${minOrder.toLocaleString()} د.ع — أضف ${remainingForMin.toLocaleString()} د.ع`,
+        variant: "destructive",
+      });
+      return;
+    }
     if (!validate() || !restaurantId) return;
     createOrder.mutate(
       {
@@ -125,8 +136,9 @@ export default function CartPage() {
             `/order-success/${order.id}?whatsapp=${encodeURIComponent(order.whatsappUrl)}&orderNum=${order.orderNumber}&restaurantName=${encodeURIComponent(order.restaurantName)}&total=${order.total}`
           );
         },
-        onError: () => {
-          toast({ title: "حدث خطأ", description: "تعذر إتمام الطلب، حاول مجدداً", variant: "destructive" });
+        onError: (err) => {
+          const serverMsg = (err as { data?: { error?: string } } | null)?.data?.error;
+          toast({ title: "حدث خطأ", description: serverMsg || "تعذر إتمام الطلب، حاول مجدداً", variant: "destructive" });
         },
       }
     );
@@ -335,6 +347,11 @@ export default function CartPage() {
               <span className="font-black text-primary text-base">{total.toLocaleString()} د.ع</span>
             </div>
           </div>
+          {belowMin && (
+            <div className="mt-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold px-3 py-2 rounded-xl" data-testid="min-order-warning">
+              الحد الأدنى للطلب من هذا المطعم {minOrder.toLocaleString()} د.ع — أضف أصنافاً بقيمة {remainingForMin.toLocaleString()} د.ع لإكمال الطلب
+            </div>
+          )}
         </div>
       </div>
 
@@ -342,11 +359,15 @@ export default function CartPage() {
       <div className="fixed bottom-0 right-0 left-0 p-4 bg-white border-t z-50">
         <button
           onClick={handleOrder}
-          disabled={createOrder.isPending}
+          disabled={createOrder.isPending || belowMin}
           data-testid="button-confirm-order"
           className="w-full h-12 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-2xl font-bold text-base transition-all active:scale-98 shadow-md"
         >
-          {createOrder.isPending ? "جاري إرسال الطلب..." : `تأكيد الطلب — ${total.toLocaleString()} د.ع`}
+          {createOrder.isPending
+            ? "جاري إرسال الطلب..."
+            : belowMin
+              ? `أضف ${remainingForMin.toLocaleString()} د.ع للوصول للحد الأدنى`
+              : `تأكيد الطلب — ${total.toLocaleString()} د.ع`}
         </button>
       </div>
     </div>

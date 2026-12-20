@@ -33,6 +33,17 @@ async function json(c: any): Promise<any> {
   return c.req.json().catch(() => null);
 }
 
+// A restaurant can belong to several categories, stored as "برغر، بيتزا" in category_ar.
+const splitCats = (s: unknown): string[] =>
+  String(s ?? "")
+    .split(/[،,]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+const joinCats = (v: unknown): string => {
+  const list = Array.isArray(v) ? v.map(String) : splitCats(v);
+  return [...new Set(list.map((x) => x.trim()).filter(Boolean))].join("، ");
+};
+
 // ─── admin auth (HMAC token, same shape as the Express version, now with expiry) ──
 
 const enc = new TextEncoder();
@@ -86,7 +97,7 @@ app.get("/restaurants", async (c) => {
   let list = toApiList<any>(results);
 
   if (q.category && q.category !== "all" && q.category !== "الكل") {
-    list = list.filter((r) => r.category === q.category || r.categoryAr === q.category);
+    list = list.filter((r) => r.category === q.category || splitCats(r.categoryAr).includes(q.category));
   }
   if (q.search) {
     const s = q.search.toLowerCase();
@@ -200,6 +211,39 @@ app.post("/orders", async (c) => {
 
   const restaurant = await c.env.DB.prepare("SELECT * FROM restaurants WHERE id = ?").bind(b.restaurantId).first<any>();
   if (!restaurant) return c.json({ error: "Restaurant not found" }, 404);
+  if (!restaurant.is_open) return c.json({ error: "المطعم مغلق حالياً" }, 400);
+
+  // Prices come from the database, not from the browser, and the minimum order is enforced here
+  // so no order (and no WhatsApp message) is created below the restaurant's minimum.
+  const ids = [...new Set(b.items.map((i: any) => Number(i.menuItemId)))];
+  const { results: dbItems } = await c.env.DB.prepare(
+    `SELECT id, name, name_ar, price, is_available FROM menu_items WHERE restaurant_id = ? AND id IN (${ids.map(() => "?").join(",")})`,
+  )
+    .bind(b.restaurantId, ...ids)
+    .all<any>();
+  const byId = new Map(dbItems.map((m) => [m.id, m]));
+  for (const i of b.items) {
+    const m = byId.get(Number(i.menuItemId));
+    if (!m || !m.is_available) return c.json({ error: `الصنف "${i.nameAr}" غير متوفر حالياً` }, 400);
+  }
+  b.items = b.items.map((i: any) => {
+    const m = byId.get(Number(i.menuItemId));
+    return { menuItemId: m.id, quantity: i.quantity, price: m.price, name: m.name, nameAr: m.name_ar };
+  });
+  const subtotal = b.items.reduce((s: number, i: any) => s + i.price * i.quantity, 0);
+  const minOrder = Number(restaurant.min_order) || 0;
+  if (subtotal < minOrder) {
+    return c.json(
+      {
+        error: `الحد الأدنى للطلب من ${restaurant.name_ar} هو ${minOrder.toLocaleString("en-US")} د.ع، أضف ${(minOrder - subtotal).toLocaleString("en-US")} د.ع`,
+        code: "BELOW_MIN_ORDER",
+        minOrder,
+        subtotal,
+      },
+      400,
+    );
+  }
+  if (b.total < subtotal) return c.json({ error: "Invalid request body" }, 400);
 
   const orderNumber = `#${Math.floor(1000 + Math.random() * 9000)}`;
   const itemLines = b.items
@@ -464,7 +508,7 @@ app.get("/admin/restaurants", async (c) => {
 app.post("/admin/restaurants", async (c) => {
   const b = (await json(c)) ?? {};
   const nameAr = b.nameAr || "مطعم جديد";
-  const categoryAr = b.categoryAr || "متنوع";
+  const categoryAr = joinCats(b.categoryAr) || "متنوع";
   const row = await c.env.DB.prepare(
     `INSERT INTO restaurants (name, name_ar, category, category_ar, rating, delivery_time, delivery_minutes, min_order,
        max_delivery_fee, delivery_fee, price_per_km, lat, lng, image_url, whatsapp, is_open, is_free_delivery, discount_percent)
@@ -473,8 +517,8 @@ app.post("/admin/restaurants", async (c) => {
     .bind(
       b.nameAr ? String(b.nameAr) : "New Restaurant",
       String(nameAr),
-      b.categoryAr ? String(b.categoryAr) : "Various",
-      String(categoryAr),
+      categoryAr === "متنوع" ? "Various" : categoryAr,
+      categoryAr,
       b.deliveryTime || "20-35 د",
       num(b.deliveryMinutes, 30) || 30,
       num(b.minOrder, 5000) || 5000,
@@ -521,7 +565,7 @@ app.put("/admin/restaurants/:id", async (c) => {
   const nullable = (k: string) => (b[k] === "" || b[k] === null ? null : Number(b[k]));
   const upd = buildUpdate([
     ["name_ar", b.nameAr, has("nameAr")],
-    ["category_ar", b.categoryAr, has("categoryAr")],
+    ["category_ar", joinCats(b.categoryAr), has("categoryAr")],
     ["rating", Number(b.rating), has("rating")],
     ["delivery_time", b.deliveryTime, has("deliveryTime")],
     ["delivery_minutes", Number(b.deliveryMinutes), has("deliveryMinutes")],
@@ -546,6 +590,28 @@ app.put("/admin/restaurants/:id", async (c) => {
     .first();
   if (!row) return c.json({ error: "Not found" }, 404);
   return c.json(toApi(row));
+});
+
+// Categories shown on the home page; the admin assigns several of them to each restaurant.
+app.post("/admin/categories", async (c) => {
+  const b = (await json(c)) ?? {};
+  const nameAr = typeof b.nameAr === "string" ? b.nameAr.trim() : "";
+  if (!nameAr || nameAr.length > 40 || /[،,]/.test(nameAr)) return c.json({ error: "اسم التصنيف غير صالح" }, 400);
+  const icon = typeof b.icon === "string" && b.icon.trim() ? b.icon.trim().slice(0, 8) : "🍽️";
+  const exists = await c.env.DB.prepare("SELECT id FROM categories WHERE name_ar = ?").bind(nameAr).first();
+  if (exists) return c.json({ error: "التصنيف موجود مسبقاً" }, 409);
+  const row = await c.env.DB.prepare(
+    "INSERT INTO categories (name, name_ar, icon, image_url) VALUES (?, ?, ?, '') RETURNING *",
+  )
+    .bind(nameAr, nameAr, icon)
+    .first();
+  return c.json(toApi(row), 201);
+});
+
+app.delete("/admin/categories/:id", async (c) => {
+  const res = await c.env.DB.prepare("DELETE FROM categories WHERE id = ?").bind(Number(c.req.param("id"))).run();
+  if (!res.meta.changes) return c.json({ error: "Not found" }, 404);
+  return c.json({ success: true });
 });
 
 app.get("/admin/restaurants/:id/menu", async (c) => {
